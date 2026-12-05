@@ -358,6 +358,8 @@ transition:left .3s cubic-bezier(.2,.7,.3,1),top .3s cubic-bezier(.2,.7,.3,1),ba
 .postit.done{background:var(--done);border-color:var(--done-line)}
 .postit.done::before{background:rgba(24,154,108,.25)}
 .postit.dragging{cursor:grabbing;box-shadow:0 26px 60px rgba(32,31,27,.35);will-change:transform}
+.postit.tap{animation:noteTap .38s ease}
+@keyframes noteTap{0%{box-shadow:0 0 0 3px var(--blue),0 8px 20px rgba(32,31,27,.13)}100%{box-shadow:0 8px 20px rgba(32,31,27,.13)}}
 .postit .phead{display:flex;align-items:center;gap:8px;margin-bottom:2px}
 .postit .num{font-size:15px;font-weight:700;flex:none}
 .postit .mode{font-size:9px;font-weight:700;letter-spacing:.06em;padding:3px 9px;border-radius:99px;background:var(--blue-tint);border:1px solid var(--blue);color:var(--blue-deep);flex:none;white-space:nowrap}
@@ -405,6 +407,7 @@ transition:left .3s cubic-bezier(.2,.7,.3,1),top .3s cubic-bezier(.2,.7,.3,1),ba
 #spikeDrop .sd-grip{font-size:9px;font-weight:700;letter-spacing:.1em;opacity:.6;white-space:nowrap}
 @media (min-width:901px){#spikeDrop{display:none!important}}
 /* menu library */
+.lib-panel{flex:1;min-height:0}
 .libtools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
 .libtools .input{width:284px}
 .libhead,.librow{display:grid;grid-template-columns:76px minmax(0,1.4fr) minmax(0,1fr) 110px 120px 44px;gap:10px;align-items:center}
@@ -508,6 +511,7 @@ display:flex;gap:14px;align-items:center;font-size:12px;font-weight:700;color:va
 main{padding:10px}
 .view.active{display:flex!important;flex-direction:column;gap:12px;overflow-y:auto;height:100%}
 .panel{flex:none}
+.lib-panel{flex:none}
 .p-body{overflow:visible}
 .cashback{display:inline-flex}
 #view-cashier.has-sel .orders{display:none}

@@ -206,7 +206,7 @@ const it=e.target.closest(".mnav-item");if(it){setTab(it.dataset.tab);closeMnav(
 /* ═════════ header / tabs ═════════ */
 function setTab(t){
 if(UI.tab===t){syncMnav();return;}UI.tab=t;SFX.whoosh();
-if(noteDrag&&!noteDrag.flying){noteDrag.el.remove();noteDrag=null;$("#spikeWrap").classList.remove("hot");spikeDropHide();}
+if(noteDrag&&!noteDrag.flying){if(!noteDrag.pending)noteDrag.el.remove();noteDrag=null;$("#spikeWrap").classList.remove("hot");spikeDropHide();}
 document.querySelectorAll(".ntab").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));
 document.querySelectorAll(".view").forEach(v=>v.classList.remove("active","enter"));
 const v=$("#view-"+t);v.classList.add("active");void v.offsetWidth;v.classList.add("enter");
@@ -224,6 +224,9 @@ function tickClock(){$("#clock").textContent=nowTime();const mc=$("#mnavClock");
 setInterval(tickClock,10000);
 /* ═════════ floor geometry ═════════ */
 const TW=36,TH=18,ZH=30,T2=34,MAXW=20,MAXD=14,GAP=.34;
+/* collision footprint = the drawn chair size.
+   touching backs / touching a table edge is fine — only real overlap is blocked. */
+const CHAIR=.32;
 let V={s:1,px:0,py:0},FLAT=false;
 function view(w,d,cx,cy,s){V=FLAT?{s,px:cx-w*T2*s/2,py:cy-d*T2*s/2}:{s,px:cx-((w-d)*TW/2)*s,py:cy-((w+d)*TH/2)*s};}
 function P(x,y,z){z=z||0;return FLAT?{x:V.px+x*T2*V.s,y:V.py+y*T2*V.s}:{x:V.px+(x-y)*TW*V.s,y:V.py+((x+y)*TH-z*ZH)*V.s};}
@@ -235,13 +238,7 @@ function chairSlots(w,d){const out=[];const us=L=>{const a=[];if(L<1)a.push(L/2)
 us(w).forEach(u=>{out.push({side:0,t:u/w});out.push({side:2,t:u/w});});
 us(d).forEach(u=>{out.push({side:1,t:u/d});out.push({side:3,t:u/d});});return out;}
 function slotLocal(w,d,s){if(s.side===0)return{x:s.t*w,y:-GAP};if(s.side===1)return{x:w+GAP,y:s.t*d};if(s.side===2)return{x:s.t*w,y:d+GAP};return{x:-GAP,y:s.t*d};}
-function pickChairs(w,d,n){
-const us=L=>{const a=[];if(L<1)a.push(L/2);else for(let u=.5;u<L-.24;u+=.5)a.push(u);return a;};
-const ordered=[];
-us(w).forEach(u=>ordered.push({side:0,t:u/w}));
-us(d).forEach(u=>ordered.push({side:1,t:u/d}));
-us(w).slice().reverse().forEach(u=>ordered.push({side:2,t:u/w}));
-us(d).slice().reverse().forEach(u=>ordered.push({side:3,t:u/d}));
+function distributeSlots(ordered,n){
 n=Math.min(n,ordered.length);
 const out=[],used=new Set();
 for(let i=0;i<n;i++){
@@ -249,24 +246,63 @@ let idx=n===1?0:Math.round(i*ordered.length/n);
 while(used.has(idx))idx=(idx+1)%ordered.length;
 used.add(idx);out.push(ordered[idx]);}
 return out;}
-function chairSlotsCount(o){return chairSlots(o.w,o.d).length;}
+function pickChairs(w,d,n){
+const us=L=>{const a=[];if(L<1)a.push(L/2);else for(let u=.5;u<L-.24;u+=.5)a.push(u);return a;};
+const ordered=[];
+us(w).forEach(u=>ordered.push({side:0,t:u/w}));
+us(d).forEach(u=>ordered.push({side:1,t:u/d}));
+us(w).slice().reverse().forEach(u=>ordered.push({side:2,t:u/w}));
+us(d).slice().reverse().forEach(u=>ordered.push({side:3,t:u/d}));
+return distributeSlots(ordered,n);}
 function rectOf(o){const cx=o.x+o.w/2,cy=o.y+o.d/2,a=o.ang||0;
 const ex=(Math.abs(Math.cos(a))*o.w+Math.abs(Math.sin(a))*o.d)/2,ey=(Math.abs(Math.sin(a))*o.w+Math.abs(Math.cos(a))*o.d)/2;
 return{x:cx-ex,y:cy-ey,w:ex*2,h:ey*2};}
-function worldRects(o){return[rectOf(o)];}
+function slotChairRect(o,s){
+const cx=o.x+o.w/2,cy=o.y+o.d/2,lp=slotLocal(o.w,o.d,s);
+const p=rotPt(o.x+lp.x,o.y+lp.y,cx,cy,o.ang||0),h=CHAIR/2;
+return{x:p.x-h,y:p.y-h,w:CHAIR,h:CHAIR};}
+function chairRectsOf(o){
+if(o.kind!=="table"||!o.chairs)return[];
+return o.chairs.map(s=>slotChairRect(o,s));}
+function worldRects(o){return[rectOf(o),...chairRectsOf(o)];}
 function overlap(r1,r2){const e=.02;return r1.x<r2.x+r2.w-e&&r1.x+r1.w>r2.x+e&&r1.y<r2.y+r2.h-e&&r1.y+r1.h>r2.y+e;}
-function cellsFree(a,rect,ignore){
-const ign=Array.isArray(ignore)?ignore:(ignore?[ignore]:[]);
+function tilesFree(a,rect){
 const x0=Math.floor(rect.x+1e-6),x1=Math.ceil(rect.x+rect.w-1e-6)-1,y0=Math.floor(rect.y+1e-6),y1=Math.ceil(rect.y+rect.h-1e-6)-1;
 if(x0<0||y0<0||x1>=MAXW||y1>=MAXD)return false;
 for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)if(!a.tiles.has(x+","+y))return false;
-for(const o of a.objects){if(ign.includes(o.id)||o.kind==="label")continue;
-if(worldRects(o).some(r=>overlap(rect,r)))return false;}
 return true;}
-function objFits(a,o,ignore){return worldRects(o).every(r=>cellsFree(a,r,ignore));}
+/* a chair slot needs floor under it AND no overlap with neighbours.
+   flush table-to-table sides and off-floor sides have no slot. */
+function slotFree(a,o,s){
+const r=slotChairRect(o,s);
+if(!tilesFree(a,r))return false;
+for(const t of a.objects){if(t.id===o.id||t.kind==="label")continue;
+if(worldRects(t).some(r2=>overlap(r,r2)))return false;}
+return true;}
+function freeChairSlots(o){const a=area();return chairSlots(o.w,o.d).filter(s=>slotFree(a,o,s));}
+function pickChairsFor(o,n){
+const slots=freeChairSlots(o);
+if(!slots.length)return pickChairs(o.w,o.d,n);
+return distributeSlots(slots,n);}
+function chairSlotsCount(o){return freeChairSlots(o).length;}
+/* body AND every chair must sit on floor tiles; nothing may overlap.
+   labels are floor annotations: anywhere inside the grid, no collisions. */
+function objFits(a,o,ignore){
+const ign=Array.isArray(ignore)?ignore:(ignore?[ignore]:[]);
+const rs=worldRects(o);
+if(o.kind==="label"){const r=rs[0];
+return r.x>=-1e-6&&r.y>=-1e-6&&r.x+r.w<=MAXW+1e-6&&r.y+r.h<=MAXD+1e-6;}
+if(!rs.every(r=>tilesFree(a,r)))return false;
+for(const t of a.objects){if(ign.includes(t.id)||t.kind==="label")continue;
+const tr=worldRects(t);
+if(rs.some(r=>tr.some(r2=>overlap(r,r2))))return false;}
+return true;}
 function objectOnCell(a,cx,cy){const cell={x:cx,y:cy,w:1,h:1};
-return a.objects.some(o=>worldRects(o).some(r=>overlap(cell,r)));}
+return a.objects.some(o=>o.kind!=="label"&&overlap(cell,rectOf(o)));}
+function tileConnected(a,cx,cy){
+return !a.tiles.size||a.tiles.has((cx-1)+","+cy)||a.tiles.has((cx+1)+","+cy)||a.tiles.has(cx+","+(cy-1))||a.tiles.has(cx+","+(cy+1));}
 function resizable(o){return o.kind==="table"||o.kind==="counter"||o.kind==="kitchen"||o.kind==="cashier";}
+function rotatable(o){return o.kind==="table"||o.kind==="door"||o.kind==="counter"||o.kind==="kitchen"||o.kind==="cashier";}
 /* ═════════ history ═════════ */
 let hist=[],redoStack=[];
 function snapAreas(){return{active:DB.activeArea,areas:DB.areas.map(a=>({id:a.id,name:a.name,tiles:[...a.tiles],objects:clone(a.objects)}))};}
@@ -308,20 +344,39 @@ if(!objs.length){if(!silent){toast("Select something first","info");SFX.err();}r
 CLIP=objs.map(stripForCopy);
 if(!silent){toast(objs.length+" copied"+(touchUI()?"":" · Ctrl+V to paste"),"ok");SFX.tick();}
 return true;}
-function placeGroup(src){
-const a=area();
-const offsets=[[1,1],[1,0],[0,1],[2,2],[-1,1],[2,0],[0,2],[3,3],[-2,-2],[0,-2],[-2,0]];
-for(const[dx,dy]of offsets){
+/* find any clear spot: near the original first, then scan the whole floor */
+function findPlacement(a,src){
+const near=[[1,1],[1,0],[0,1],[2,2],[-1,1],[2,0],[0,2],[3,3],[-2,-2],[0,-2],[-2,0]];
+for(const[dx,dy]of near){
 const cs=src.map(o=>{const c=clone(o);c.x=o.x+dx;c.y=o.y+dy;return c;});
-if(cs.every(c=>worldRects(c).every(r=>cellsFree(a,r,[])))){
+if(cs.every(c=>objFits(a,c,[])))return{dx,dy};}
+let x0=1e9,y0=1e9;
+src.forEach(o=>{const r=rectOf(o);x0=Math.min(x0,r.x);y0=Math.min(y0,r.y);});
+for(let y=0;y<MAXD;y+=.5)for(let x=0;x<MAXW;x+=.5){
+const dx=x-x0,dy=y-y0;
+if(!dx&&!dy)continue;
+const cs=src.map(o=>{const c=clone(o);c.x=o.x+dx;c.y=o.y+dy;return c;});
+if(cs.every(c=>objFits(a,c,[])))return{dx,dy};}
+return null;}
+function placeGroup(src){
+const here=area();
+const order=[here,...DB.areas.filter(x=>x!==here)];
+for(const a of order){
+const spot=findPlacement(a,src);
+if(!spot)continue;
 pushHistory();const ids=[];
-cs.forEach(c=>{c.id=uid(c.kind);c._born=performance.now();
+src.forEach(o=>{const c=clone(o);c.x=o.x+spot.dx;c.y=o.y+spot.dy;
+c.id=uid(c.kind);c._born=performance.now();
 if(c.kind==="table")c.tag=nextTag();
 a.objects.push(c);ids.push(c.id);});
-UI.area.selIds=ids;UI.area.multiMode=true;
-SFX.pop();renderSide();renderAreaTabs();renderRail();
-return ids;}}
-toast("No clear space nearby to paste","err");SFX.err();return null;}
+if(a!==here){DB.activeArea=a.id;cancelAreaInteractions();
+UI.area.floor=false;UI.area.erase=false;UI.area.mode="normal";UI.area.placeKind=null;
+fitView();floorSizeText();
+toast("No room here — pasted in "+a.name,"info");}
+UI.area.selIds=ids;UI.area.multiMode=ids.length>1;
+SFX.pop();renderSide();renderAreaTabs();renderRail();syncModeUI();
+return ids;}
+toast("No clear space on any floor","err");SFX.err();return null;}
 function pasteClipboard(){
 if(!CLIP.length){toast("Clipboard is empty","info");SFX.err();return;}
 const ids=placeGroup(CLIP);if(ids)toast(ids.length+" pasted","ok");}
@@ -403,7 +458,7 @@ function txt(s,x,y,size,align,bold,a,col){if(a<=0)return;G.globalAlpha=a==null?1
 G.font=(bold!==false?"700 ":"400 ")+size+"px "+FONT;G.textAlign=align||"left";G.textBaseline="middle";G.fillText(s,x,y);G.globalAlpha=1;}
 function padlock(x,y,s,col){G.save();G.strokeStyle=col;G.lineWidth=1.3;G.strokeRect(x-s*.36,y-s*.06,s*.72,s*.56);G.beginPath();G.arc(x,y-s*.06,s*.26,Math.PI,0);G.stroke();G.restore();}
 function chairAt(wx,wy,side,seed,active,ang){
-const s=.16,h=FLAT?0:.16;
+const s=CHAIR/2,h=FLAT?0:.16;
 const R=(px,py)=>ang?rotPt(px,py,wx,wy,ang):{x:px,y:py};
 const c4=[[-s,-s],[s,-s],[s,s],[-s,s]].map(p=>R(wx+p[0],wy+p[1]));
 const g=c4.map(p=>P(p.x,p.y,0)),t=c4.map(p=>P(p.x,p.y,h));
@@ -443,9 +498,9 @@ const cor=[[x,y],[x+w,y],[x+w,y+d],[x,y+d]].map(p=>R(p[0],p[1]));
 const top=cor.map(c=>P(c.x,c.y,h)),gnd=cor.map(c=>P(c.x,c.y,0));
 const chairs=o.chairs||pickChairs(w,d,o.seats||2);
 const tDepth=P(cx,cy,0).y;
-const faceOf=lp=>{const dx=lp.x-w/2,dy=lp.y-d/2;return Math.abs(dx)>Math.abs(dy)?(dx>0?1:3):(dy>0?2:0);};
+/* backrest always uses the slot's own side — chairs face the table, never a neighbour */
 const cd=chairs.map((s,i)=>{const lp=slotLocal(w,d,s),wp=R(x+lp.x,y+lp.y);
-return{s,i,wp,face:faceOf(lp),depth:P(wp.x,wp.y,0).y};});
+return{s,i,wp,face:s.side,depth:P(wp.x,wp.y,0).y};});
 const drawChair=c=>{const live=o.liveChair===c.i;
 chairAt(c.wp.x,c.wp.y,c.face,seed+50+c.i*31,live,ang);
 if(o.dots&&!o.locked&&!live){const cp=P(c.wp.x,c.wp.y,FLAT?0:.2);G.fillStyle=C.ink;G.globalAlpha=.5;G.beginPath();G.arc(cp.x,cp.y,3.2,0,7);G.fill();G.globalAlpha=1;}
@@ -542,6 +597,7 @@ else if(o.kind==="kitchen")zone(o.x,o.y,o.w,o.d,"KITCHEN",C.orange,C.amberTint);
 else if(o.kind==="cashier")zone(o.x,o.y,o.w,o.d,"CASHIER",C.green,C.greenTint);
 else if(o.kind==="door")door(o.x,o.y,o.rot||2);
 else if(o.kind==="label")labelObj(o.x,o.y,o.label||"LABEL");
+if(o.kind!=="table"&&o.locked){const lc=centroid(fpoly(r.x,r.y,r.w,r.h,FLAT?0:.2));padlock(lc.x,lc.y-16,12,C.muted);}
 if(o.kind!=="table"&&(opts.hover||opts.sel||opts.eraseHover)){
 const q=fpoly(r.x,r.y,r.w,r.h,0);G.setLineDash([5,4]);G.strokeStyle=opts.eraseHover?C.red:C.blue;G.globalAlpha=.85;G.lineWidth=1.6;path(q);G.stroke();G.setLineDash([]);
 if(opts.eraseHover)fillPoly(q,C.red,.1);G.globalAlpha=1;}
@@ -587,9 +643,23 @@ const pp=groupPinPos();
 drawPin(pp.x,pp.y,drag&&drag.type==="move");}
 /* ── plan effects & interaction state ── */
 const FX={poofs:[],tileAnim:new Map()};
-let drag=null,press=null,ghost=null,hoverCell=null,painting=false,paintPushed=false,lastPtrType="mouse";
+let drag=null,press=null,ghost=null,hoverCell=null,painting=false,paintPushed=false,lastPtrType="mouse",pinch=null;
+const ptrs=new Map();
 function addPoof(wx,wy,col){const p=P(wx,wy,.2);FX.poofs.push({x:p.x,y:p.y,t:performance.now(),col});}
-function cancelAreaInteractions(){drag=null;press=null;painting=false;ghost=null;}
+function cancelAreaInteractions(){drag=null;press=null;painting=false;ghost=null;pinch=null;ptrs.clear();}
+/* ── pinch zoom (touch) ── */
+function pinchPair(){const v=[...ptrs.values()];return[v[0],v[1]];}
+function rebasePinch(){const[p1,p2]=pinchPair();const mid={x:(p1.x+p2.x)/2,y:(p1.y+p2.y)/2};
+pinch={d0:Math.hypot(p1.x-p2.x,p1.y-p2.y)||1,s0:V.s,ax:(mid.x-V.px)/V.s,ay:(mid.y-V.py)/V.s};}
+function startPinch(){
+if(press){clearTimeout(press.timer);press=null;}
+if(drag){const d=drag;
+if(d.type==="move")d.objs.forEach(({o,ox,oy})=>{o.x=ox;o.y=oy;});
+else if(d.type==="resize")Object.assign(d.obj,d.orig);
+else if(d.type==="chair")d.obj.chairs=d.orig;
+drag=null;}
+painting=false;
+rebasePinch();cv.style.cursor="grabbing";}
 function setMode(mode,kind){
 UI.area.mode=mode;UI.area.placeKind=kind||null;
 if(mode!=="normal"){clearSelection();}
@@ -697,7 +767,7 @@ const poly=sel.kind==="table"?tableTopPoly(sel):fpoly(sel.x,sel.y,sel.w,sel.d,0)
 for(let i=0;i<4;i++)if(Math.hypot(poly[i].x-mx,poly[i].y-my)<12)return{type:"handle",obj:sel,i};}
 if(sel.kind==="table"&&A.seg==="edit"){
 for(let i=0;i<sel.chairs.length;i++){const wp=chairWorld(sel,i),p=P(wp.x,wp.y,FLAT?0:.2);
-if(Math.hypot(p.x-mx,p.y-my)<11)return{type:"chair",obj:sel,i};}}}
+if(Math.hypot(p.x-mx,p.y-my)<12)return{type:"chair",obj:sel,i};}}}
 const solids=a.objects.filter(o=>o.kind==="table"||o.kind==="plant"||o.kind==="counter")
 .sort((o1,o2)=>{const r1=rectOf(o1),r2=rectOf(o2);return(r2.x+r2.y)-(r1.x+r1.y);});
 for(const o of solids){
@@ -728,6 +798,8 @@ if(e.button===2)return;
 lastPtrType=e.pointerType||"mouse";
 const isTouch=lastPtrType==="touch"||lastPtrType==="pen";
 const{mx,my}=evPos(e);cv.setPointerCapture(e.pointerId);
+ptrs.set(e.pointerId,{x:mx,y:my});
+if(ptrs.size>=2){if(ptrs.size===2)startPinch();return;}
 const A=UI.area,a=area();
 if(A.floor){painting=true;paintPushed=false;paintAt(mx,my);return;}
 if(A.mode==="place"){tryPlace(mx,my);return;}
@@ -766,6 +838,12 @@ drag={type:"pan",px0:V.px,py0:V.py,mx0:mx,my0:my,moved:false,clearOk:!(e.ctrlKey
 });
 cv.addEventListener("pointermove",e=>{
 const{mx,my}=evPos(e);const A=UI.area,a=area();
+if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,{x:mx,y:my});
+if(pinch&&ptrs.size>=2){
+const[p1,p2]=pinchPair();
+const mid={x:(p1.x+p2.x)/2,y:(p1.y+p2.y)/2},d=Math.hypot(p1.x-p2.x,p1.y-p2.y)||1;
+const ns=clamp(pinch.s0*d/pinch.d0,baseS*.4,baseS*(MQ.matches?4.6:2.6));
+V.s=ns;V.px=mid.x-pinch.ax*ns;V.py=mid.y-pinch.ay*ns;zoomLabel();return;}
 if(A.floor){const w=invP(mx,my,0);hoverCell={x:Math.floor(w.x),y:Math.floor(w.y)};if(painting)paintAt(mx,my);return;}
 if(A.mode==="place"){const w=invP(mx,my,0);ghost={x:Math.floor(w.x),y:Math.floor(w.y)};return;}
 if(drag){
@@ -788,11 +866,13 @@ o.x=drag.dirX>0?drag.ax:drag.ax-nw;o.y=drag.dirY>0?drag.ay:drag.ay-nd;
 const nc={x:o.x+nw/2,y:o.y+nd/2};
 const na=rotPt(drag.ax,drag.ay,nc.x,nc.y,o.ang||0);
 o.x+=drag.aw.x-na.x;o.y+=drag.aw.y-na.y;
-if(o.kind==="table")o.chairs=pickChairs(nw,nd,drag.orig.chairs.length);
+if(o.kind==="table")o.chairs=pickChairsFor(o,drag.orig.chairs.length);
 return;}
 if(drag.type==="chair"){const o=drag.obj;
 const cx=o.x+o.w/2,cy=o.y+o.d/2,lp=rotPt(w.x,w.y,cx,cy,-(o.ang||0));
-const lx=lp.x-o.x,ly=lp.y-o.y,slots=chairSlots(o.w,o.d);
+const lx=lp.x-o.x,ly=lp.y-o.y;
+/* only sides with floor space and clearance are valid targets */
+const slots=freeChairSlots(o);
 let best=null,bd=1e9;slots.forEach(s=>{const p=slotLocal(o.w,o.d,s);const d2=(p.x-lx)**2+(p.y-ly)**2;if(d2<bd){bd=d2;best=s;}});
 if(best){const cur=o.chairs[drag.idx];
 if(best.side!==cur.side||Math.abs(best.t-cur.t)>.01){
@@ -817,7 +897,15 @@ const hit=hitTest(mx,my);
 A.hoverId=hit&&hit.obj?hit.obj.id:null;
 cv.style.cursor=A.erase?(hit?"pointer":"default"):hit?(hit.type==="handle"?"nwse-resize":"grab"):"grab";
 });
-function endPointer(){
+function endPointer(e){
+if(e)ptrs.delete(e.pointerId);
+if(pinch){
+if(ptrs.size>=2){rebasePinch();return;}
+pinch=null;
+if(ptrs.size===1){const p=[...ptrs.values()][0];
+drag={type:"pan",px0:V.px,py0:V.py,mx0:p.x,my0:p.y,moved:true,clearOk:false};}
+else cv.style.cursor="grab";
+return;}
 if(painting){painting=false;return;}
 if(press){clearTimeout(press.timer);press=null;}
 if(!drag)return;
@@ -826,13 +914,13 @@ const a=area();
 if(d.type==="pan"){if(!d.moved&&d.clearOk){clearSelection();renderSide();syncModeUI();}return;}
 if(d.type==="move"){
 if(!d.delta){renderSide();return;}
-if(!d.valid){d.objs.forEach(({o,ox,oy})=>{o.x=ox;o.y=oy;});toast("That spot is taken or off the floor","err");SFX.err();}
+if(!d.valid){d.objs.forEach(({o,ox,oy})=>{o.x=ox;o.y=oy;});toast("That spot is taken, off the floor, or a chair has no room","err");SFX.err();}
 else{pushHistory(d.hist);SFX.tick();}
 renderSide();return;}
 if(d.type==="resize"){const o=d.obj;
 o.x=Math.round(o.x*2)/2;o.y=Math.round(o.y*2)/2;
 const changed=o.x!==d.orig.x||o.y!==d.orig.y||o.w!==d.orig.w||o.d!==d.orig.d;
-if(!cellsFree(a,rectOf(o),o.id)){Object.assign(o,d.orig);toast("No room to resize there","err");SFX.err();}
+if(!objFits(a,o,o.id)){Object.assign(o,d.orig);toast("No room to resize there","err");SFX.err();}
 else{if(o.kind==="table"&&o.party>o.chairs.length)o.party=o.chairs.length;if(changed)pushHistory(d.hist);SFX.tick();}
 renderSide();return;}
 if(d.type==="chair"){
@@ -841,7 +929,8 @@ SFX.tick();renderSide();return;}}
 cv.addEventListener("pointerup",endPointer);
 cv.addEventListener("pointercancel",endPointer);
 cv.addEventListener("wheel",e=>{e.preventDefault();const{mx,my}=evPos(e);zoomAt(Math.exp(-e.deltaY*.0012),mx,my);},{passive:false});
-cv.addEventListener("dblclick",e=>{const{mx,my}=evPos(e);const hit=hitTest(mx,my);
+["gesturestart","gesturechange","gestureend"].forEach(ev=>cv.addEventListener(ev,e=>e.preventDefault()));
+cv.addEventListener("dblclick",e=>{if(pinch)return;const{mx,my}=evPos(e);const hit=hitTest(mx,my);
 if(hit&&hit.obj&&hit.obj.kind==="table"){UI.sel={type:"table",id:hit.obj.id};resetDraft();setTab("cashier");}});
 cv.addEventListener("contextmenu",e=>{e.preventDefault();
 if(lastPtrType==="touch"||lastPtrType==="pen")return;
@@ -854,16 +943,24 @@ if(hit&&hit.obj){if(!A.selIds.includes(hit.obj.id)){selectSingle(hit.obj.id);A.m
 /* ── chairs stepper ── */
 function stepChairs(o,d){
 if(o.locked){toast("Unlock to edit","warn");SFX.err();return;}
-const max=chairSlotsCount(o),n=clamp(o.chairs.length+d,1,max);
+const max=chairSlotsCount(o);
+if(max<1){toast("No free side for a chair — blocked or off the floor","warn");SFX.err();return;}
+const n=clamp(o.chairs.length+d,1,max);
 if(n===o.chairs.length)return;
-pushHistory();o.chairs=pickChairs(o.w,o.d,n);
+pushHistory();o.chairs=pickChairsFor(o,n);
 if(o.party>n)o.party=n;
 SFX.tick();renderSide();renderRail();}
 /* ── object context menu ── */
 function openObjCtx(o,x,y){
-if(o.kind!=="table"){openCtx(x,y,(o.label||o.kind).toUpperCase(),[
-{icon:"copy",label:"DUPLICATE",fn:()=>copyObject(o)},
-{sep:true},{icon:"trash",label:"DELETE",danger:true,fn:()=>deleteObject(o)}]);return;}
+if(o.kind!=="table"){
+const items=[{icon:o.locked?"unlock":"lock",label:o.locked?"UNLOCK":"LOCK IN PLACE",fn:()=>toggleLock(o)}];
+if(rotatable(o))items.push({icon:"rotate",label:o.kind==="door"?"ROTATE":"ROTATE 90°",fn:()=>{
+if(o.locked){toast("Unlock to rotate","warn");SFX.err();return;}
+if(o.kind==="door"){pushHistory();o.rot=((o.rot||0)+1)%4;SFX.whoosh();renderSide();}
+else rotateRectObj(o);}});
+items.push({icon:"copy",label:"DUPLICATE",fn:()=>copyObject(o)},
+{sep:true},{icon:"trash",label:"DELETE",danger:true,fn:()=>deleteObject(o)});
+openCtx(x,y,(o.label||o.kind).toUpperCase(),items);return;}
 openCtx(x,y,o.tag+" · TABLE",[
 {icon:o.locked?"unlock":"lock",label:o.locked?"UNLOCK":"LOCK IN PLACE",fn:()=>toggleLock(o)},
 {icon:"edit",label:"RENAME LABEL",fn:()=>{UI.area.seg="edit";renderSide();setTimeout(()=>{const i=$("#labelInput");if(i)i.focus();},60);}},
@@ -877,20 +974,26 @@ function paintAt(mx,my){
 const a=area(),w=invP(mx,my,0),cx=Math.floor(w.x),cy=Math.floor(w.y);
 if(cx<0||cy<0||cx>=MAXW||cy>=MAXD)return;
 const k=cx+","+cy;
-if(UI.area.floorAdd){if(!a.tiles.has(k)){if(!paintPushed){pushHistory();paintPushed=true;}a.tiles.add(k);FX.tileAnim.set(k,performance.now());SFX.type();floorSizeText();}}
+if(UI.area.floorAdd){
+if(!a.tiles.has(k)){
+/* no floating tiles — new tiles must grow from the existing floor */
+if(!tileConnected(a,cx,cy)){
+if(!paintAt.warnConn||performance.now()-paintAt.warnConn>1200){toast("New tiles must touch the existing floor","warn");SFX.err();paintAt.warnConn=performance.now();}
+return;}
+if(!paintPushed){pushHistory();paintPushed=true;}
+a.tiles.add(k);FX.tileAnim.set(k,performance.now());SFX.type();floorSizeText();}}
 else if(a.tiles.has(k)){
 if(objectOnCell(a,cx,cy)){if(!paintAt.warn||performance.now()-paintAt.warn>1200){toast("An object sits on that tile","warn");SFX.err();paintAt.warn=performance.now();}return;}
 if(!paintPushed){pushHistory();paintPushed=true;}
 a.tiles.delete(k);SFX.type();floorSizeText();}}
 function ghostObj(){const k=UI.area.placeKind;
 const base={id:"ghost",kind:k,x:ghost.x,y:ghost.y,w:1,d:1,ang:0,label:k==="counter"?"COUNTER":k==="label"?"LABEL":"",rot:2,seed:11};
-if(k==="table")Object.assign(base,{w:2,d:1,chairs:pickChairs(2,1,2),tag:nextTag(),state:"free",locked:false,party:0});
-if(k==="counter"||k==="kitchen"||k==="cashier")base.w=3;
+if(k==="table")Object.assign(base,{chairs:pickChairsFor(base,1),tag:nextTag(),state:"free",locked:false,party:0});
 return base;}
 function tryPlace(mx,my){
 const a=area(),w=invP(mx,my,0);ghost={x:Math.floor(w.x),y:Math.floor(w.y)};
 const o=ghostObj();
-if(!cellsFree(a,rectOf(o),null)){toast("Needs clear floor tiles","err");SFX.err();return;}
+if(!objFits(a,o,null)){toast(o.kind==="label"?"Keep labels inside the grid":"Needs clear floor tiles — chairs included","err");SFX.err();return;}
 pushHistory();
 o.id=uid(o.kind);o._born=performance.now();
 a.objects.push(o);SFX.pop();
@@ -918,35 +1021,41 @@ del.forEach(o=>{const i=a.objects.indexOf(o);if(i>=0)a.objects.splice(i,1);const
 clearSelection();SFX.thump();renderSide();renderAreaTabs();renderRail();syncModeUI();
 if(!silent)toast(del.length+(del.length>1?" objects":" object")+" deleted"+(blocked?" · "+blocked+" skipped":""),"info",{label:"UNDO",fn:undo});}
 function copyObject(o){
-const a=area();
-const offsets=[[1,1],[1,0],[0,1],[2,2],[-1,1],[2,0],[0,2],[3,3]];
-for(const[dx,dy]of offsets){
-const c=stripForCopy(o);c.x=o.x+dx;c.y=o.y+dy;
-if(objFits(a,c,[])){
-pushHistory();
-c.id=uid(c.kind);c._born=performance.now();
-if(c.kind==="table")c.tag=nextTag();
-a.objects.push(c);selectSingle(c.id);UI.area.multiMode=false;SFX.pop();renderSide();renderAreaTabs();renderRail();return;}}
-toast("No clear space nearby to copy","err");SFX.err();}
+const ids=placeGroup([stripForCopy(o)]);
+if(ids){UI.area.multiMode=false;renderSide();}}
 function rotateObj(o,noHist){
 if(o.locked){if(!noHist){toast("Unlock to rotate","warn");SFX.err();}return false;}
 const a=area(),snap=snapAreas();
 o._angT=(o._angT==null?o.ang||0:o._angT)+Math.PI/2;
-const target=o._angT,cx=o.x+o.w/2,cy=o.y+o.d/2;
-const ex=(Math.abs(Math.cos(target))*o.w+Math.abs(Math.sin(target))*o.d)/2,ey=(Math.abs(Math.sin(target))*o.w+Math.abs(Math.cos(target))*o.d)/2;
-const test={x:cx-ex,y:cy-ey,w:ex*2,h:ey*2};
-if(!cellsFree(a,test,o.id)){o._angT=o.ang||0;if(!noHist){toast("No room to rotate here","err");SFX.err();}return false;}
+const target=o._angT;
+const test=Object.assign({},o,{ang:target});
+if(!objFits(a,test,o.id)){o._angT=o.ang||0;if(!noHist){toast("No room to rotate here","err");SFX.err();}return false;}
 if(!noHist){pushHistory(snap);SFX.whoosh();renderSide();}
 return true;}
+/* counter / kitchen / cashier rotate by swapping w×d around their centre */
+function rotateRectObj(o,noHist){
+if(o.locked){if(!noHist){toast("Unlock to rotate","warn");SFX.err();}return false;}
+const a=area(),cx=o.x+o.w/2,cy=o.y+o.d/2,nw=o.d,nd=o.w;
+const test=Object.assign({},o,{w:nw,d:nd,x:cx-nw/2,y:cy-nd/2});
+if(!objFits(a,test,o.id)){if(!noHist){toast("No room to rotate here","err");SFX.err();}return false;}
+if(!noHist)pushHistory();
+o.w=nw;o.d=nd;o.x=test.x;o.y=test.y;o._born=performance.now();
+if(!noHist){SFX.whoosh();renderSide();}
+return true;}
 function rotateSelection(){
-const objs=selObjs().filter(o=>!o.locked&&(o.kind==="table"||o.kind==="door"));
-if(!objs.length){toast("Select a table or door to rotate","info");SFX.err();return;}
+const objs=selObjs().filter(o=>!o.locked&&rotatable(o));
+if(!objs.length){toast("Select a table, door, counter, kitchen or cashier to rotate","info");SFX.err();return;}
+const turn=o=>{
+if(o.kind==="door"){o.rot=((o.rot||0)+1)%4;return true;}
+if(o.kind==="table")return rotateObj(o,true);
+return rotateRectObj(o,true);};
 if(objs.length===1){const o=objs[0];
 if(o.kind==="door"){pushHistory();o.rot=((o.rot||0)+1)%4;SFX.whoosh();renderSide();}
-else rotateObj(o);
+else if(o.kind==="table")rotateObj(o);
+else rotateRectObj(o);
 return;}
 pushHistory();let ok=0;
-objs.forEach(o=>{if(o.kind==="door"){o.rot=((o.rot||0)+1)%4;ok++;}else if(rotateObj(o,true))ok++;});
+objs.forEach(o=>{if(turn(o))ok++;});
 SFX.whoosh();renderSide();
 if(ok<objs.length)toast((objs.length-ok)+" had no room to rotate","warn");}
 function toggleLock(o){pushHistory();o.locked=!o.locked;SFX.lock();renderSide();
@@ -1074,6 +1183,7 @@ let h='<div class="sidehead"><span class="tag">'+objs.length+' OBJECTS</span><sp
 h+=objs.map(o=>'<div class="selrow">'+ic(o.kind==="table"?"table":o.kind)+'<span class="nm">'+esc(o.tag||o.label||o.kind.toUpperCase())+"</span>"+(o.locked?ic("lock","lk"):"")+'<button class="rx" data-unsel="'+o.id+'" aria-label="Remove from selection">×</button></div>').join("");
 h+='<div class="lab">ACTIONS</div><div class="iconrow">'+
 ibtn("lockall",allLocked?"unlock":"lock",allLocked?"Unlock all":"Lock all",allLocked?"on":"")+
+ibtn("rotsel","rotate",keyHint("Rotate selection","R"))+
 ibtn("dupsel","copy","Duplicate selection")+
 ibtn("delsel","trash",keyHint("Delete selection","Ctrl+X"),"danger")+
 ibtn("clearsel","x",keyHint("Clear selection","Esc"))+"</div>"+
@@ -1090,22 +1200,25 @@ side.innerHTML='<div class="addgrid">'+ADD_ITEMS.map(it=>
 '<div class="divider"></div>'+
 '<div class="lab">AREA NAME</div><div class="inline"><input class="input" id="areaName" value="'+esc(a.name)+'" aria-label="Area name">'+
 ibtn("png","download","Download PNG")+ibtn("delarea","trash","Delete area","danger")+"</div>"+
-'<div class="sidehint">'+(t?"drag to move · tap a tool again to cancel · hold an object for options & multi-select · double-tap opens a check"
-:"drag to move · right-click for options · double-click opens a check · hold on touch for options & multi-select")+'<span class="kbd"> · ? SHORTCUTS</span></div>';
+'<div class="sidehint">'+(t?"drag to move · pinch to zoom · hold an object for options & multi-select · new floor tiles must touch the floor"
+:"drag to move · right-click for options · double-click opens a check · new floor tiles must touch the floor")+'<span class="kbd"> · ? SHORTCUTS</span></div>';
 const ni=side.querySelector("#areaName");
 ni.addEventListener("input",()=>{a.name=ni.value.toUpperCase()||"AREA";renderAreaTabs();});
 return;}
 if(o.kind!=="table"){
 title.textContent=(o.label||o.kind).toUpperCase();
-const r=rectOf(o),canSize=resizable(o);
-side.innerHTML='<div class="kv"><span class="k">POSITION</span><span class="v">'+r.x.toFixed(1)+", "+r.y.toFixed(1)+"</span></div>"+
+const r=rectOf(o),canSize=resizable(o),canRot=rotatable(o);
+side.innerHTML='<div class="sidehead"><span class="tag" style="font-size:16px">'+esc(o.label||o.kind.toUpperCase())+"</span>"+(o.locked?ic("lock"):"")+'<span class="sp"></span><span class="pill'+(o.locked?" paid":"")+'">'+(o.locked?"LOCKED":"UNLOCKED")+"</span></div>"+
+'<div class="kv"><span class="k">POSITION</span><span class="v">'+r.x.toFixed(1)+", "+r.y.toFixed(1)+"</span></div>"+
 (canSize?'<div class="kv"><span class="k">SIZE</span><span class="v">'+o.w.toFixed(1)+" × "+o.d.toFixed(1)+"</span></div>":"")+
 (o.kind==="label"||o.kind==="counter"?'<div class="lab">TEXT</div><div class="inline"><input class="input" id="objLabel" value="'+esc(o.label||"")+'" aria-label="Object text">'+ibtn("savelabel","save","Save text")+"</div>":"")+
 '<div class="lab">ACTIONS</div><div class="iconrow">'+
-(o.kind==="door"?ibtn("rotdoor","rotate",keyHint("Rotate door","R")):"")+
-ibtn("copy","copy","Duplicate")+ibtn("del","trash",keyHint("Delete","Ctrl+X"),"danger")+
+(canRot?ibtn("rotobj","rotate",keyHint("Rotate","R"),"",o.locked):"")+
+ibtn("lock",o.locked?"unlock":"lock",o.locked?"Unlock":"Lock in place",o.locked?"on":"")+
+ibtn("copy","copy","Duplicate")+
+ibtn("del","trash",keyHint("Delete","Ctrl+X"),"danger",o.locked)+
 ibtn("clearsel","x",keyHint("Clear selection","Esc"))+"</div>"+
-'<div class="sidehint">'+(canSize?"drag corners to resize · ":"")+"drag it on the plan to move · "+(t?"tap empty floor to deselect":"× above deselects")+"</div>";
+'<div class="sidehint">'+(o.kind==="label"?"labels live on the floor — place them anywhere inside the grid · ":"")+(canSize?"drag corners to resize · ":"")+(canRot?"R rotates · ":"")+"drag it on the plan to move · lock keeps it in place</div>";
 const li=side.querySelector("#objLabel");
 if(li)li.addEventListener("input",()=>{o.label=li.value.toUpperCase();});
 return;}
@@ -1129,7 +1242,7 @@ ibtn("copy","copy","Duplicate")+
 ibtn("lock",o.locked?"unlock":"lock",o.locked?"Unlock":"Lock in place",o.locked?"on":"")+
 ibtn("del","trash",keyHint("Delete "+o.tag,"Ctrl+X"),"danger",o.locked)+
 ibtn("clearsel","x",keyHint("Clear selection","Esc"))+"</div>"+
-'<div class="sidehint">drag corners to resize · drag chair dots to reseat</div>';
+'<div class="sidehint">drag corners to resize · drag chair dots to reseat · chairs need floor space — touching is fine, overlapping is not</div>';
 }else{
 const total=o.check?checkTotal(o.check.items):0;
 h+='<div style="height:8px"></div>'+
@@ -1168,12 +1281,17 @@ if(act==="erase"){A.erase=!A.erase;A.floor=false;clearSelection();setMode("norma
 if(act==="png"){exportPNG();return;}
 if(act==="delarea"){deleteArea();return;}
 if(act==="lockall"){lockSelection();return;}
+if(act==="rotsel"){rotateSelection();return;}
 if(act==="dupsel"){duplicateSelection();return;}
 if(act==="delsel"){deleteSelection(false);return;}
 if(act==="clearsel"){deselectAll();return;}
 if(!o)return;
 if(act==="savelabel"){const i=$("#labelInput")||$("#objLabel");if(i){pushHistory();o.label=i.value.trim().toUpperCase();}SFX.tick();renderSide();toast("Label saved","ok");return;}
-if(act==="rotdoor"){pushHistory();o.rot=((o.rot||0)+1)%4;SFX.whoosh();return;}
+if(act==="rotobj"){
+if(o.locked){toast("Unlock to rotate","warn");SFX.err();return;}
+if(o.kind==="door"){pushHistory();o.rot=((o.rot||0)+1)%4;SFX.whoosh();renderSide();}
+else rotateRectObj(o);
+return;}
 if(act==="copy"){copyObject(o);return;}
 if(act==="del"){deleteObject(o);return;}
 if(act==="rotate"){rotateObj(o);return;}
@@ -1203,7 +1321,11 @@ gridFloor(a,tileA);gridEdges(a,tileA);
 if(A.floor&&hoverCell){const k=hoverCell.x+","+hoverCell.y;
 if(hoverCell.x>=0&&hoverCell.y>=0&&hoverCell.x<MAXW&&hoverCell.y<MAXD){
 const q=fpoly(hoverCell.x,hoverCell.y,1,1,0);
-fillPoly(q,A.floorAdd?C.blue:C.red,A.floorAdd?(a.tiles.has(k)?.06:.18):.14);}}
+const exists=a.tiles.has(k);
+const conn=tileConnected(a,hoverCell.x,hoverCell.y);
+if(A.floorAdd){
+fillPoly(q,conn?C.blue:C.red,exists?.06:(conn?.18:.12));}
+else fillPoly(q,C.red,.14);}}
 const single=A.selIds.length===1;
 const floors=a.objects.filter(o=>o.kind==="kitchen"||o.kind==="cashier"||o.kind==="door"||o.kind==="label");
 floors.forEach(o=>{const sel=A.selIds.includes(o.id);
@@ -1235,7 +1357,7 @@ fillPoly(qq,C.green,.14);
 G.strokeStyle=C.green;G.lineWidth=2.5;path(qq);G.stroke();G.globalAlpha=1;}});}
 drawSelectionOverlay();
 if(A.mode==="place"&&ghost){
-const o=ghostObj(),valid=cellsFree(a,rectOf(o),null);
+const o=ghostObj(),valid=objFits(a,o,null);
 G.globalAlpha=.55;drawObj(o,{});G.globalAlpha=1;
 const r=rectOf(o),q=fpoly(r.x,r.y,r.w,r.h,0);
 fillPoly(q,valid?C.blue:C.red,.12);
@@ -1251,8 +1373,9 @@ SFX.tick();
 const SC=[
 ["SECTIONS",[["1 – 4","Jump to Area · Cashier · Kitchen · Menu"],["N","New takeaway (Cashier)"],["F","Fit floor to view (Area)"],["Esc","Close · cancel · clear selection"]]],
 ["SELECT",[["Click","Select an object"],["Ctrl + Click","Add or remove from selection"],["Ctrl + A","Select every object on the floor"],["Hold","On touch: hold an object for options, then tap others to multi-select"],["Pin","Drag the pin above a multi-selection to move it all"],["×","Sidebar header or empty floor clears the selection"]]],
-["EDIT",[["Ctrl + C","Copy selection to clipboard"],["Ctrl + V","Paste clipboard onto the floor"],["Ctrl + X","Cut selection (copy + delete)"],["R","Rotate selection"],["Del","Delete selection"],["Ctrl + Z","Undo"],["Ctrl + Shift + Z","Redo (or Ctrl + Y)"],["Right-click","Object options · area tab options"],["Double-click","Open a table's check in Cashier"]]],
-["CANVAS",[["Drag empty floor","Pan the view"],["Scroll","Zoom at the pointer"],["?","Open this list"]]]];
+["EDIT",[["Ctrl + C","Copy selection to clipboard"],["Ctrl + V","Paste clipboard onto the floor"],["Ctrl + X","Cut selection (copy + delete)"],["R","Rotate selection (tables, doors, counters, zones)"],["Del","Delete selection"],["Ctrl + Z","Undo"],["Ctrl + Shift + Z","Redo (or Ctrl + Y)"],["Right-click","Object options · area tab options"],["Double-click","Open a table's check in Cashier"]]],
+["CANVAS",[["Drag empty floor","Pan the view"],["Scroll","Zoom at the pointer"],["Pinch","Zoom with two fingers on touch"],["Floor paint","New tiles must touch the existing floor"],["?","Open this list"]]],
+["KITCHEN",[["Tap note","Bring a stacked note to the front"],["Drag note","Move it freely on the board"],["Tap line","Mark one line finished"]]]];
 const m=openModal('<header><span class="mtitle">KEYBOARD SHORTCUTS</span><span class="sp"></span><button class="x" data-m="x">×</button></header><div class="m-body">'+
 SC.map(([sec,rows])=>'<div class="scsec">'+sec+"</div>"+rows.map(([k,d])=>
 '<div class="scrow"><span class="d">'+esc(d)+'</span><span class="ks">'+k.split(" + ").map(x=>"<kbd class=\"key\">"+esc(x)+"</kbd>").join("")+"</span></div>").join("")).join("")+
@@ -1828,23 +1951,29 @@ if(all&&l.done)SFX.pop();
 return;}}
 $("#diBoard").addEventListener("click",boardHandler);
 $("#taBoard").addEventListener("click",boardHandler);
+/* taps stay taps: a plain tap raises the note to the front,
+   only real movement lifts it into a drag */
 function notePointerDown(e){
 if(e.target.closest("button,.cline"))return;
 const el=e.target.closest(".postit");if(!el||noteDrag)return;
 const n=DB.notes.find(x=>x.id===el.dataset.note);if(!n)return;
 const boardEl=el.closest(".board-area");
-const r=liftNote(el);
-el.style.zIndex="620";
-noteDrag={el,n,sx:e.clientX,sy:e.clientY,r,boardEl,fromX:n._x||14,fromY:n._y||14,over:false,pid:e.pointerId,moved:false};
-try{el.setPointerCapture(e.pointerId);}catch(err){}
-if(MQ.matches&&n.lines.every(l=>l.done))spikeDropShow();
-SFX.whoosh();}
+noteDrag={pending:true,el,n,boardEl,sx:e.clientX,sy:e.clientY,pid:e.pointerId,moved:false,
+thresh:(e.pointerType==="touch"||e.pointerType==="pen")?10:4};}
 $("#diBoard").addEventListener("pointerdown",notePointerDown);
 $("#taBoard").addEventListener("pointerdown",notePointerDown);
 document.addEventListener("pointermove",e=>{
 if(!noteDrag||noteDrag.flying||e.pointerId!==noteDrag.pid)return;
 const d=noteDrag,dx=e.clientX-d.sx,dy=e.clientY-d.sy;
-if(Math.hypot(dx,dy)>3)d.moved=true;
+if(d.pending){
+if(Math.hypot(dx,dy)<d.thresh)return;
+d.pending=false;d.moved=true;
+d.r=liftNote(d.el);
+d.fromX=d.n._x||14;d.fromY=d.n._y||14;d.over=false;
+d.el.style.zIndex="620";
+try{d.el.setPointerCapture(d.pid);}catch(err){}
+if(MQ.matches&&d.n.lines.every(l=>l.done))spikeDropShow();
+SFX.whoosh();}
 const mob=MQ.matches;
 const sr=mob?$("#spikeDrop").getBoundingClientRect():$("#spikeWrap").getBoundingClientRect();
 d.over=sr.width>0&&e.clientX>sr.left&&e.clientX<sr.right&&e.clientY>sr.top&&e.clientY<sr.bottom;
@@ -1862,7 +1991,16 @@ d.el.style.transform="translate("+tx+"px,"+ty+"px) scale("+sc+") rotate("+rot+"d
 d.el.style.opacity=String(d.over?Math.min(op,.75):op);});
 document.addEventListener("pointerup",e=>{
 if(!noteDrag||noteDrag.flying||e.pointerId!==noteDrag.pid)return;
-const d=noteDrag;$("#spikeWrap").classList.remove("hot");
+const d=noteDrag;
+if(d.pending){
+/* tap-to-front: select the tapped (possibly behind) note and raise it */
+d.n.z=++zTop;
+d.el.style.zIndex=String(d.n.z);
+d.el.classList.remove("tap");void d.el.offsetWidth;d.el.classList.add("tap");
+d.el.addEventListener("animationend",()=>d.el.classList.remove("tap"),{once:true});
+SFX.tick();
+noteDrag=null;return;}
+$("#spikeWrap").classList.remove("hot");
 const allDone=d.n.lines.every(l=>l.done);
 if(d.over&&allDone){
 const t=spikeTarget();
@@ -1889,7 +2027,9 @@ d.el.style.transform="translate("+(targetX-d.r.left)+"px,"+(targetY-d.r.top)+"px
 d.el.style.opacity="1";
 setTimeout(()=>{d.el.remove();noteDrag=null;renderBoards();},290);});
 document.addEventListener("pointercancel",e=>{
-if(noteDrag&&!noteDrag.flying&&e.pointerId===noteDrag.pid){noteDrag.el.remove();noteDrag=null;$("#spikeWrap").classList.remove("hot");spikeDropHide();renderBoards();}});
+if(noteDrag&&!noteDrag.flying&&e.pointerId===noteDrag.pid){
+if(noteDrag.pending){noteDrag=null;return;}
+noteDrag.el.remove();noteDrag=null;$("#spikeWrap").classList.remove("hot");spikeDropHide();renderBoards();}});
 $("#view-kitchen").addEventListener("click",e=>{
 const t=e.target.closest("[data-tidy]");if(!t)return;
 const ta=t.dataset.tidy==="ta";
@@ -1999,7 +2139,7 @@ document.addEventListener("keydown",e=>{
 const typing=["INPUT","TEXTAREA","SELECT"].includes(e.target.tagName);
 if(e.key==="Escape"){
 if(!mnavRoot.classList.contains("hidden")){closeMnav();return;}
-if(noteDrag&&!noteDrag.flying){noteDrag.el.remove();noteDrag=null;$("#spikeWrap").classList.remove("hot");spikeDropHide();renderBoards();return;}
+if(noteDrag&&!noteDrag.flying){if(!noteDrag.pending)noteDrag.el.remove();noteDrag=null;$("#spikeWrap").classList.remove("hot");spikeDropHide();renderBoards();return;}
 if(ctxClose){closeCtx();return;}
 if(modalClose){closeModal();return;}
 if(typing){e.target.blur();return;}
