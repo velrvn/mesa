@@ -29,7 +29,6 @@ const C={surface:"#fbfaf6",paper:"#fffef9",ink:"#201f1b",muted:"#716d63",faint:"
 line:"#e4e1d7",line2:"#cfcbc0",blue:"#2f54eb",blueDeep:"#1d39c4",blueTint:"#edf1fe",
 green:"#189a6c",greenTint:"#e4f5ee",amber:"#f0a020",amberTint:"#fdf3df",orange:"#f76b15",
 red:"#e5484d",redTint:"#fdecec",postit:"#fff8c5",postitLine:"#e6d78a",done:"#dcf2e6",doneLine:"#9fd4b8",bg:"#f2f0ea"};
-const K=C.ink,B=C.blueDeep;
 function resizeFilm(){
 const r=stage.getBoundingClientRect();if(r.width<10)return;
 DPR=Math.max(1,Math.min(2,devicePixelRatio||1));
@@ -48,25 +47,10 @@ else G.fillText(s,x,y);G.globalAlpha=pa;}
 function fitText(s,maxw,size,bold){G.font=(bold?"700 ":"400 ")+size+"px "+FONT;
 if(G.measureText(s).width<=maxw)return s;let o=s;
 while(o.length>2&&G.measureText(o+"…").width>maxw)o=o.slice(0,-1);return o+"…";}
-function segW(segs,size){G.font="700 "+size+"px "+FONT;let w=0;segs.forEach(s=>w+=G.measureText(s[0]).width);return w;}
-function drawSegs(segs,x,y,size,a){G.font="700 "+size+"px "+FONT;let xx=x;segs.forEach(s=>{txt(s[0],xx,y,size,"left",true,a,s[1]||K);G.font="700 "+size+"px "+FONT;xx+=G.measureText(s[0]).width;});}
 function stamp(label){
 G.fillStyle=C.blue;G.fillRect(SAFE.x,SAFE.y,66,27);
 txt("mesa.",SAFE.x+33,SAFE.y+14.5,15,"center",true,1,"#fff");
 txt("— "+label,SAFE.x+78,SAFE.y+14.5,11,"left",true,.85,C.muted,2.6);}
-function caps(beats,t){
-if(MOB)return; /* mobile: focus on the flow, no narration boxes */
-const cssScale=(cv.width/DPR)/VW;
-beats.forEach(b=>{
-const a=Math.min(seg(t,b.a,b.a+.3),1-seg(t,b.b-.3,b.b));if(a<=0)return;
-let size=clamp(12.5/cssScale,32,54);
-const maxW=SAFE.r-SAFE.x;let widest=0;b.lines.forEach(ln=>widest=Math.max(widest,segW(ln,size)));
-if(widest>maxW)size=Math.max(22,size*maxW/widest);
-const lh=size*1.32,y0=SAFE.b-14-lh*(b.lines.length-1);
-b.lines.forEach((ln,i)=>{const lw=segW(ln,size),x=SAFE.x,y=y0+i*lh;
-G.globalAlpha=a*.95;G.fillStyle="#fff";rr(x-14,y-size/2-10,lw+28,size+20,9);G.fill();
-G.strokeStyle=C.line;G.lineWidth=1;G.globalAlpha=a*.65;G.stroke();G.globalAlpha=1;
-drawSegs(ln,x,y,size,a);});});}
 function titleCard(s,t){
 const aOut=1-smooth(seg(t,.55,1.25)),aIn=smooth(seg(t,s.dur-.85,s.dur-.3));
 const alpha=Math.max(aOut,aIn);if(alpha<=0)return;
@@ -77,7 +61,6 @@ const tw=G.measureText(name).width,bw=tw+fs*.5,bh=fs*1.18,bx=SAFE.x,by=SAFE.b-34
 G.fillStyle=C.blue;G.fillRect(bx,by,bw,bh);
 txt(name,bx+fs*.25,by+bh/2+fs*.03,fs,"left",true,1,"#fff");
 G.restore();G.globalAlpha=1;}
-function veil(s,t){return Math.max(1-smooth(seg(t,.35,1.15)),smooth(seg(t,s.dur-.95,s.dur-.25)));}
 
 function rr(x,y,w,h,r){r=Math.min(r,w/2,h/2);G.beginPath();G.moveTo(x+r,y);G.arcTo(x+w,y,x+w,y+h,r);G.arcTo(x+w,y+h,x,y+h,r);G.arcTo(x,y+h,x,y,r);G.arcTo(x,y,x+w,y,r);G.closePath();}
 function shadow(a){G.shadowColor="rgba(32,31,27,"+(a||.14)+")";G.shadowBlur=22;G.shadowOffsetY=9;}
@@ -469,11 +452,6 @@ else if(t>=8.7){const p=AREA_DECO.filter(d=>t>=d.t).pop();
 if(p){const w=p.w||1,d=p.d||1;k=P(p.x+w/2,p.y+d/2,.2);}else k={x:ctr.x,y:ctr.y};}
 cursor(k.x,k.y,mode,curA(t,11),1.05/CAM.z);
 camClose();
-caps([
-{a:1.2,b:3.7,lines:[["drop ",K],["a table.",B]]},
-{a:3.7,b:6.0,lines:[["pull a corner — ",K],["resize it.",B]]},
-{a:6.0,b:8.7,lines:[["rotate it. ",K],["move it.",B]]},
-{a:8.7,b:10.4,lines:[["then ",K],["furnish the room.",B]]}],t);
 }});
 
 const CASH_CAM=[{t:0,x:600,y:450,z:1},{t:2.2,x:600,y:450,z:1},{t:2.7,x:892,y:330,z:1.75},{t:4.6,x:892,y:330,z:1.75},
@@ -522,11 +500,6 @@ const k=track([{t:0,x:1120,y:820},{t:2.6,x:772,y:256},{t:3.1,x:892,y:338},{t:4.3
 {t:5.2,x:182,y:250},{t:6.0,x:182,y:250},{t:6.9,x:182,y:390},{t:8.3,x:892,y:510},{t:9.8,x:892,y:510}],t);
 cursor(k.x,k.y,"arrow",curA(t,11),1.05/CAM.z);
 camClose();
-caps([
-{a:1.2,b:2.8,lines:[["name ",K],["the party.",B]]},
-{a:2.8,b:4.8,lines:[["seat them.",B]]},
-{a:4.8,b:7.4,lines:[["tap ",K],["the menu.",B]]},
-{a:7.4,b:10.2,lines:[["send it ",K],["to the kitchen.",B]]}],t);
 }});
 
 const KIT_CAM=[{t:0,x:600,y:450,z:1},{t:2.2,x:600,y:450,z:1},{t:2.6,x:400,y:300,z:1.7},{t:4.2,x:400,y:300,z:1.7},
@@ -576,11 +549,6 @@ else k=track([{t:0,x:1120,y:820},{t:1.6,x:342,y:285},{t:2.7,x:342,y:285},{t:3.7,
 {t:4.5,x:216,y:285},{t:6.4,x:546,y:285},{t:6.8,x:546,y:285},{t:8.2,x:970,y:330},{t:9.4,x:970,y:330}],t);
 cursor(k.x,k.y,mode,curA(t,10),1.05/CAM.z);
 camClose();
-caps([
-{a:1.0,b:2.5,lines:[["orders land ",K],["as notes.",B]]},
-{a:2.5,b:4.3,lines:[["tick ",K],["each line.",B]]},
-{a:4.3,b:8.2,lines:[["drag them ",K],["to the spike.",B]]},
-{a:8.2,b:9.6,lines:[["done ",K],["means done.",B]]}],t);
 }});
 
 const PAY_CAM=[{t:0,x:300,y:430,z:1.6},{t:1.8,x:300,y:430,z:1.6},{t:2.4,x:730,y:430,z:1.45},{t:6.4,x:730,y:430,z:1.45},
@@ -646,12 +614,6 @@ const k=track([{t:0,x:1120,y:820},{t:2.0,x:296,y:510},{t:3.4,x:quick["100"].cx,y
 {t:9.0,x:692,y:492},{t:9.8,x:692,y:492}],t);
 cursor(k.x,k.y,"arrow",curA(t,11),1.05/CAM.z);
 camClose();
-caps([
-{a:1.0,b:2.2,lines:[["take ",K],["the payment.",B]]},
-{a:2.2,b:4.6,lines:[["count ",K],["the change.",B]]},
-{a:4.6,b:6.6,lines:[["confirm — ",K],["banked.",B]]},
-{a:6.6,b:8.8,lines:[["print ",K],["the receipt.",B]]},
-{a:8.8,b:10.6,lines:[["reset for ",K],["the next guests.",B]]}],t);
 }});
 
 /* ═════ mobile "follow the flow" camera tracks ═════
@@ -678,6 +640,9 @@ const MOB_CAM=[
 
 /* ═════ film player — always running ═════ */
 const ST={i:0,t:0,last:0};
+/* outro rhythm: hold the last frame → fade to white → rest on pure white → loop.
+   the white veil is painted ABOVE the stamp/title card so the final frame is just white. */
+const HOLD=1.0,FADE=.7,WHITE=.45,OUTRO=HOLD+FADE+WHITE;
 const tabs=[...document.querySelectorAll("#fswitch button")];
 function syncTabs(){tabs.forEach((b,i)=>{b.classList.toggle("on",i===ST.i);b.setAttribute("aria-selected",i===ST.i);});}
 tabs.forEach(b=>b.addEventListener("click",()=>{
@@ -685,20 +650,25 @@ ST.i=+b.dataset.s;ST.t=RM.matches?SCENES[ST.i].dur*.62:0;dirty=true;syncTabs();}
 if("IntersectionObserver" in window)new IntersectionObserver(es=>{visible=es[0].isIntersecting;},{threshold:.05}).observe(stage);
 function drawFrame(){
 const s=SCENES[ST.i];
+const t=Math.min(ST.t,s.dur); /* freeze scene time during the outro hold */
 G.setTransform(SCALE,0,0,SCALE,0,0);
-s.draw(ST.t);
+s.draw(t);
 G.setTransform(SCALE,0,0,SCALE,0,0);
-const v=veil(s,ST.t);
+if(!MOB){stamp(s.name);titleCard(s,t);}
+let v=1-smooth(seg(t,.35,1.15)); /* fade in from white at scene start */
+const over=ST.t-s.dur;
+if(over>0){
+const f=over<=HOLD?0:over<=HOLD+FADE?smooth(seg(over,HOLD,HOLD+FADE)):1;
+v=Math.max(v,f);}
 if(v>0){G.globalAlpha=v;G.fillStyle="#fff";G.fillRect(0,0,VW,VH);G.globalAlpha=1;}
-if(!MOB){stamp(s.name);titleCard(s,ST.t);}
-bar.style.width=(ST.t/s.dur*100)+"%";}
+bar.style.width=(t/s.dur*100)+"%";}
 function loop(ts){
 requestAnimationFrame(loop);
 const dt=Math.min(.05,(ts-ST.last)/1000||0);ST.last=ts;
 if(!visible)return;
 if(RM.matches){if(dirty){ST.t=SCENES[ST.i].dur*.62;drawFrame();dirty=false;}return;}
 ST.t+=dt;
-if(ST.t>=SCENES[ST.i].dur){ST.i=(ST.i+1)%SCENES.length;ST.t=0;syncTabs();}
+if(ST.t>=SCENES[ST.i].dur+OUTRO){ST.i=(ST.i+1)%SCENES.length;ST.t=0;syncTabs();}
 drawFrame();}
 resizeFilm();
 if(RM.matches)ST.t=SCENES[0].dur*.62;
