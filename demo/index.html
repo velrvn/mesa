@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#2f54eb">
+<title>mesa. (demo) — velrvn</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%232f54eb'/%3E%3Ctext x='32' y='45' font-family='Consolas,Menlo,monospace' font-size='38' font-weight='700' fill='white' text-anchor='middle'%3Em%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+<div id="splash" aria-hidden="true"><div class="spwrap"><div class="sp">mesa. (demo)</div><div class="sub">velrvn</div></div></div>
+<header>
+<div class="brand" id="brandBtn" title="mesa."><b>mesa.</b></div>
+<nav id="nav" aria-label="Sections">
+<button class="ntab active" data-tab="area">AREA</button>
+<button class="ntab" data-tab="cashier">CASHIER</button>
+<button class="ntab" data-tab="kitchen">KITCHEN<span class="badge hidden" id="kitBadge">0</span></button>
+<button class="ntab" data-tab="menu">MENU</button>
+</nav>
+<span id="clock">00:00</span>
+<span id="mobileTab">AREA</span>
+<button id="burgerBtn" aria-label="Open sections menu" aria-expanded="false"><svg class="ic" viewBox="0 0 16 16"><path d="M2 4.2h12M2 8h12M2 11.8h12"/></svg></button>
+</header>
+<main>
+<!-- AREA -->
+<div class="view active" id="view-area">
+<div class="area-top" id="areaTop">
+<form class="searchwrap" id="areaSearchForm" role="search">
+<input class="input areasearch" id="areaSearch" placeholder="Search table / area…" aria-label="Search tables and areas" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false">
+<button type="button" class="searchclear hidden" id="areaSearchClear" aria-label="Clear search"><svg class="ic" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+</form>
+<button class="atab add" id="addAreaBtn">+ AREA</button>
+<div class="area-tabs" id="areaTabs"></div>
+<div class="area-tools" id="areaTools">
+<div class="zoomgrp"><button id="zoomOut" aria-label="Zoom out">−</button><span id="zoomPct">100%</span><button id="zoomIn" aria-label="Zoom in">+</button></div>
+<button class="btn icon on" id="labelsBtn" title="Toggle table labels" aria-label="Toggle table labels" aria-pressed="true"></button>
+<button class="btn icon" id="wallsBtn" title="Toggle perimeter walls" aria-label="Toggle perimeter walls" aria-pressed="false"></button>
+<span class="tgap"></span>
+<button class="btn icon" id="undoBtn" title="Undo (Ctrl+Z)" aria-label="Undo" disabled></button>
+<button class="btn icon" id="redoBtn" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled></button>
+</div>
+</div>
+<div class="area-body">
+<div class="canvas-col">
+<div class="canvas-wrap" id="canvasWrap">
+<canvas id="plan" aria-label="Floor plan editor"></canvas>
+<div class="floorbar hidden" id="floorBar">
+<span class="t"><svg class="ic" viewBox="0 0 16 16"><path d="M2 2h5v5H2zM9 9h5v5H9zM9 2h5v5H9zM2 9h5v5H2z"/></svg><span class="tw">EDIT FLOOR</span></span>
+<span class="size" id="floorSize">8×8</span>
+<div class="seg" id="floorSeg"><button data-fa="add" class="on"><b>+</b><span>ADD</span></button><button data-fa="remove"><b>−</b><span>REMOVE</span></button></div>
+<button class="btn green sm" id="floorClose" title="Close floor editor" aria-label="Close floor editor"><svg class="ic" viewBox="0 0 16 16"><path d="M3 8.5L6.5 12 13 4.5"/></svg><span class="tw">CLOSE</span></button>
+</div>
+<div class="floorbar erasebar hidden" id="eraseBar">
+<span class="t"><svg class="ic" viewBox="0 0 16 16"><path d="M2.5 11.5L8 6l4 4-3.5 3.5H4.5zM8 6l3-3 4 4-3 3"/></svg><span class="tw">DELETE MODE</span></span>
+<span class="size">TAP TO DELETE</span>
+<button class="btn dangerOn sm" id="eraseClose" title="Exit delete mode" aria-label="Exit delete mode"><svg class="ic" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg><span class="tw">EXIT</span></button>
+</div>
+<div class="selbar hidden" id="selBar">
+<span class="t"><b id="selCount">2</b><span class="tw">SELECTED</span></span>
+<button class="sbtn" id="selLock" title="Lock all selected" aria-label="Lock all selected"></button>
+<button class="sbtn" id="selCopy" title="Duplicate selection" aria-label="Duplicate selection"></button>
+<button class="sbtn danger" id="selDel" title="Delete selection" aria-label="Delete selection"></button>
+<button class="sbtn" id="selClear" title="Clear selection" aria-label="Clear selection"></button>
+</div>
+<div class="modehint hidden" id="modeHint" aria-live="polite"></div>
+<div class="canvas-tools">
+<button class="ctool" id="helpBtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
+<button class="ctool" id="fitBtn" title="Fit floor to view (F)" aria-label="Fit floor to view"></button>
+<button class="dimfloat" id="dimFloat" title="Toggle 2D / 3D" aria-label="Toggle 2D or 3D view"><svg class="ic" viewBox="0 0 16 16"><path d="M8 1.6l6 3.1v6.6L8 14.4l-6-3.1V4.7zM8 8l6-3.3M8 8L2 4.7M8 8v6.4"/></svg><span>3D</span></button>
+</div>
+</div>
+<div class="tools-slot" id="toolsSlot"></div>
+<div class="matchnav hidden" id="matchNav" aria-live="polite">
+<button class="mbtn" id="matchPrev" aria-label="Previous match"><svg class="ic" viewBox="0 0 16 16"><path d="M10 3L5 8l5 5"/></svg></button>
+<span class="mcount" id="matchCount">1/2</span>
+<button class="mbtn" id="matchNext" aria-label="Next match"><svg class="ic" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5"/></svg></button>
+<span class="mq" id="matchQuery"></span>
+<button class="mx" id="matchClose" aria-label="Clear search">×</button>
+</div>
+</div>
+<aside class="panel area-side">
+<header><span id="sideTitle">ADD &amp; AREA</span><span class="sp"></span><button class="sidex hidden" id="sideClear" title="Clear selection" aria-label="Clear selection">×</button></header>
+<div class="p-body" id="areaSide"></div>
+</aside>
+</div>
+</div>
+<!-- CASHIER -->
+<div class="view" id="view-cashier">
+<section class="panel orders">
+<header>ORDERS<span class="sp"></span><button class="btn xs" id="cashArchiveBtn">ARCHIVE</button></header>
+<div class="p-body">
+<button class="btn ta block" id="newTaBtn">+ NEW TAKEAWAY</button>
+<div style="height:10px"></div>
+<input class="input" id="ordSearch" placeholder="Search guest or table…" aria-label="Search orders" enterkeyhint="search" autocomplete="off">
+<div class="lab">TABLES THAT FIT</div><div class="chips" id="seatChips"></div>
+<div class="lab">SHOW</div><div class="chips" id="showChips"></div>
+<div class="railhead">TAKEAWAY <span class="count" id="taCount">0</span></div>
+<div id="taRail"></div>
+<div class="railhead">DINE-IN <span class="count blue" id="diCount">0</span></div>
+<div id="diRail"></div>
+</div>
+</section>
+<section class="panel cash-menu">
+<header>MENU<span class="sp"></span><span class="hint" id="addingTo">SELECT AN ORDER</span></header>
+<div class="p-body">
+<input class="input" id="menuSearch" placeholder="Search menu…" aria-label="Search menu" enterkeyhint="search" autocomplete="off">
+<div style="height:10px"></div>
+<div class="chips" id="catChips"></div>
+<div class="mgrid" id="menuGrid"></div>
+</div>
+</section>
+<section class="panel cash-check">
+<header>CHECK</header>
+<div class="p-body" id="checkBody"></div>
+</section>
+</div>
+<!-- KITCHEN -->
+<div class="view" id="view-kitchen">
+<section class="panel"><header>DINE-IN BOARD<span class="sp"></span><span class="count blue" id="diNoteCount">0</span><button class="btn xs" data-tidy="di" title="Snap notes back to a tidy grid">TIDY</button></header>
+<div class="board-area" id="diBoard"><div class="board-canvas" id="diCanvas"></div></div></section>
+<section class="panel"><header>TAKEAWAY BOARD<span class="sp"></span><span class="count orange" id="taNoteCount">0</span><button class="btn xs" data-tidy="ta" title="Snap notes back to a tidy grid">TIDY</button></header>
+<div class="board-area" id="taBoard"><div class="board-canvas" id="taCanvas"></div></div></section>
+<aside class="kside">
+<section class="panel" id="spikePanel"><header>SERVED SPIKE</header>
+<div class="spikewrap" id="spikeWrap"><canvas id="spikeCv" width="420" height="440"></canvas><div id="spikeCount">0 FILED TODAY</div></div>
+</section>
+<section class="panel"><header>TODAY</header>
+<div class="p-body">
+<div class="kv"><span class="k">ON THE BOARDS</span><span class="todaynum" id="tdBoards">0</span></div>
+<div class="kv"><span class="k">READY TO FILE</span><span class="todaynum green" id="tdReady">0</span></div>
+<div style="height:16px"></div>
+<button class="btn block" id="archiveBtn">ORDER ARCHIVE</button>
+<div class="sidehint">the board mirrors the cashier · quantities update live · green notes file on the spike</div>
+</div>
+</section>
+</aside>
+</div>
+<!-- MENU -->
+<div class="view" id="view-menu">
+<section class="panel" style="flex:1">
+<header>MENU LIBRARY<span class="hint" id="libCount">8 ITEMS</span><span class="sp"></span><button class="btn primary sm" id="addMenuBtn">+ ADD MENU</button></header>
+<div class="p-body">
+<div class="libtools">
+<input class="input" id="libSearch" placeholder="Search items…" aria-label="Search items" enterkeyhint="search" autocomplete="off">
+<select class="select" id="libSort" aria-label="Sort items">
+<option value="code">SORT · CODE</option>
+<option value="name">SORT · NAME</option>
+<option value="priceAsc">SORT · PRICE ↑</option>
+<option value="priceDesc">SORT · PRICE ↓</option>
+</select>
+<div class="chips" id="libChips"></div>
+</div>
+<div class="libhead"><span>CODE</span><span>NAME</span><span class="cat">CATEGORY</span><span>TAG</span><span class="r pr">PRICE</span><span></span></div>
+<div id="libRows"></div>
+</div>
+</section>
+</div>
+</main>
+<div id="mnavRoot" class="hidden">
+<div class="mnav-scrim"></div>
+<div class="mnav-panel" role="dialog" aria-modal="true" aria-label="Sections">
+<div class="mnav-head"><b>mesa.</b><span class="sp"></span><button class="mnav-x" data-mnav-x aria-label="Close menu">×</button></div>
+<div class="mnav-list">
+<button class="mnav-item active" data-tab="area"><span class="t">AREA</span></button>
+<button class="mnav-item" data-tab="cashier"><span class="t">CASHIER</span></button>
+<button class="mnav-item" data-tab="kitchen"><span class="t">KITCHEN</span><span class="badge hidden" id="mnavKitBadge">0</span></button>
+<button class="mnav-item" data-tab="menu"><span class="t">MENU</span></button>
+</div>
+<div class="mnav-foot"><span>MESA. (DEMO)</span><span id="mnavClock">00:00</span></div>
+</div>
+</div>
+<div id="spikeDrop" class="hidden" aria-hidden="true">
+<div class="sd-inner">
+<svg class="sd-ic" viewBox="0 0 24 24"><path d="M12 2.5v15"/><ellipse cx="12" cy="19.5" rx="7.5" ry="2.6"/><rect x="4.5" y="11" width="15" height="3.4" rx="1"/><rect x="5.5" y="7" width="13" height="3.4" rx="1"/></svg>
+<div class="sd-tx"><b>DROP TO FILE</b><span id="spikeDropCount">0 FILED TODAY</span></div>
+<span class="sd-grip">SERVED SPIKE</span>
+</div>
+</div>
+<div id="ctxRoot"></div>
+<div id="modalRoot"></div>
+<div id="toastRoot" aria-live="polite"></div>
+<script src="assets/js/app.js"></script>
+</body>
+</html>
